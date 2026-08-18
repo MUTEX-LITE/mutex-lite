@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>API · mutex-lite</title>
+    <meta name="description" content="API reference for mutex-lite: Mutex, Semaphore, withTimeout, tryAcquire, and errors.">
+    <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+    <header>
+        <div class="wrap nav">
+            <a class="brand" href="./">mutex-lite <span>API</span></a>
+            <nav class="links">
+                <a href="./">Home</a>
+                <a href="https://www.npmjs.com/package/mutex-lite">npm</a>
+                <a href="https://github.com/MUTEX-LITE/mutex-lite">GitHub</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="wrap docs">
+        <h1>API</h1>
+        <p>Synchronization primitives for asynchronous JavaScript and TypeScript.</p>
+        <nav class="toc">
+            <a href="#install">Install</a>
+            <a href="#mutex">Mutex</a>
+            <a href="#semaphore">Semaphore</a>
+            <a href="#withtimeout">withTimeout</a>
+            <a href="#tryacquire">tryAcquire</a>
+            <a href="#errors">Errors</a>
+        </nav>
+
+        <h2 id="install">Install</h2>
+        <pre><code>npm install mutex-lite</code></pre>
+        <p>CommonJS, ESM, and TypeScript:</p>
+        <pre><code>const { Mutex, Semaphore, withTimeout, tryAcquire } = require('mutex-lite');
+
+import { Mutex, Semaphore, withTimeout, tryAcquire } from 'mutex-lite';
+
+import {
+    Mutex,
+    MutexInterface,
+    Semaphore,
+    SemaphoreInterface,
+    withTimeout,
+    tryAcquire,
+    E_CANCELED,
+    E_TIMEOUT,
+    E_ALREADY_LOCKED,
+} from 'mutex-lite';</code></pre>
+
+        <h2 id="mutex"><code>Mutex</code></h2>
+        <p>Exclusive lock. At most one holder at a time.</p>
+        <pre><code>const mutex = new Mutex(cancelError?: Error);</code></pre>
+        <table>
+            <thead>
+                <tr><th>Parameter</th><th>Type</th><th>Description</th></tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><code>cancelError</code></td>
+                    <td><code>Error</code></td>
+                    <td>Rejected from cancelled waiters. Default: <code>E_CANCELED</code>.</td>
+                </tr>
+            </tbody>
+        </table>
+
+        <h3><code>acquire(priority?: number)</code></h3>
+        <p>Waits until the mutex is free, then takes it. Resolves with an idempotent <code>release</code> function. Always call it.</p>
+        <pre><code>const release = await mutex.acquire();
+try {
+    // critical section
+} finally {
+    release();
+}</code></pre>
+
+        <h3><code>runExclusive(callback, priority?)</code></h3>
+        <p>Acquires the mutex, runs <code>callback</code>, then releases — including on throw or rejection.</p>
+        <pre><code>const result = await mutex.runExclusive(async () => {
+    return someValue;
+});</code></pre>
+
+        <h3><code>release()</code> · <code>isLocked()</code> · <code>waitForUnlock(priority?)</code> · <code>cancel()</code></h3>
+        <ul>
+            <li><code>release()</code> — unlock if currently held. Prefer the releaser from <code>acquire</code>.</li>
+            <li><code>isLocked()</code> — <code>true</code> while a holder owns the mutex.</li>
+            <li><code>waitForUnlock()</code> — resolves when the mutex could be acquired; does not take the lock.</li>
+            <li><code>cancel()</code> — rejects pending waiters. The current holder is not interrupted.</li>
+        </ul>
+        <p>Higher <code>priority</code> numbers run first. Default is <code>0</code>.</p>
+
+        <h2 id="semaphore"><code>Semaphore</code></h2>
+        <p>Counting semaphore. Each acquire decrements; each release increments. Waiters block when the value is too low.</p>
+        <pre><code>const semaphore = new Semaphore(initialValue: number, cancelError?: Error);</code></pre>
+
+        <h3><code>acquire(weight?, priority?)</code></h3>
+        <p>Waits until <code>value &gt;= weight</code>, then decrements by <code>weight</code> (default <code>1</code>). Resolves to <code>[value, release]</code>.</p>
+        <pre><code>const [value, release] = await semaphore.acquire();
+try {
+    // critical section
+} finally {
+    release();
+}</code></pre>
+
+        <h3><code>runExclusive(callback, weight?, priority?)</code></h3>
+        <pre><code>await semaphore.runExclusive(async (value) => {
+    // exclusive slot
+});</code></pre>
+
+        <h3>Other methods</h3>
+        <ul>
+            <li><code>release(weight?)</code> — increment by <code>weight</code> (default <code>1</code>). The releaser from <code>acquire</code> already restores the taken weight.</li>
+            <li><code>getValue()</code> / <code>setValue(value)</code></li>
+            <li><code>isLocked()</code> — <code>true</code> when value is <code>&lt;= 0</code></li>
+            <li><code>waitForUnlock(weight?, priority?)</code></li>
+            <li><code>cancel()</code></li>
+        </ul>
+
+        <h2 id="withtimeout"><code>withTimeout(sync, timeoutMs, timeoutError?)</code></h2>
+        <p>Decorates a mutex or semaphore. <code>acquire</code> and <code>runExclusive</code> reject if the lock is not obtained in time. On timeout, the callback is not run.</p>
+        <pre><code>import { withTimeout, E_TIMEOUT } from 'mutex-lite';
+
+const timed = withTimeout(new Mutex(), 100);
+
+try {
+    await timed.runExclusive(() => doWork());
+} catch (err) {
+    if (err === E_TIMEOUT) {
+        // deadline passed
+    }
+}</code></pre>
+
+        <h2 id="tryacquire"><code>tryAcquire(sync, alreadyLockedError?)</code></h2>
+        <p>Fails immediately when the lock is not free. Default error: <code>E_ALREADY_LOCKED</code>.</p>
+        <pre><code>import { tryAcquire, E_ALREADY_LOCKED } from 'mutex-lite';
+
+try {
+    await tryAcquire(mutex).runExclusive(() => {
+        // runs only if free
+    });
+} catch (err) {
+    if (err === E_ALREADY_LOCKED) {
+        // already held
+    }
+}</code></pre>
+
+        <h2 id="errors">Errors</h2>
+        <table>
+            <thead>
+                <tr><th>Export</th><th>When</th></tr>
+            </thead>
+            <tbody>
+                <tr><td><code>E_CANCELED</code></td><td>A pending waiter was cancelled via <code>cancel()</code></td></tr>
+                <tr><td><code>E_TIMEOUT</code></td><td><code>withTimeout</code> deadline elapsed</td></tr>
+                <tr><td><code>E_ALREADY_LOCKED</code></td><td><code>tryAcquire</code> ran while unavailable</td></tr>
+            </tbody>
+        </table>
+        <p>Compare with <code>===</code>. Pass a custom <code>Error</code> to override any of these.</p>
+    </main>
+
+    <footer>
+        <div class="wrap">
+            MIT © <a href="mailto:helenfolsom94@proton.me">Helen Folsom</a>
+            · <a href="./">mutex-lite.github.io/mutex-lite</a>
+        </div>
+    </footer>
+</body>
+</html>

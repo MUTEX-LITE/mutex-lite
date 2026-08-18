@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>mutex-lite</title>
+    <meta name="description" content="Lightweight mutex and semaphore primitives for asynchronous JavaScript and TypeScript.">
+    <meta name="theme-color" content="#1f6b4a">
+    <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+    <header>
+        <div class="wrap nav">
+            <a class="brand" href="./">mutex-lite</a>
+            <nav class="links">
+                <a href="./api.html">API</a>
+                <a href="https://www.npmjs.com/package/mutex-lite">npm</a>
+                <a href="https://github.com/MUTEX-LITE/mutex-lite">GitHub</a>
+            </nav>
+        </div>
+    </header>
+
+    <main class="wrap">
+        <section class="hero">
+            <h1>Locks for async JavaScript.</h1>
+            <p class="lede">
+                mutex-lite gives you mutex and semaphore primitives so overlapping
+                async work does not race. Small API, TypeScript types included.
+            </p>
+            <div class="actions">
+                <a class="btn btn-primary" href="./api.html">API reference</a>
+                <a class="btn btn-ghost" href="https://github.com/MUTEX-LITE/mutex-lite">View source</a>
+            </div>
+            <div class="install">
+                <code>npm install mutex-lite</code>
+                <button type="button" id="copy">Copy</button>
+            </div>
+        </section>
+
+        <section class="grid">
+            <article class="card">
+                <h3>Mutex</h3>
+                <p>One holder at a time. Use <code>runExclusive</code> or manual <code>acquire</code> / release.</p>
+            </article>
+            <article class="card">
+                <h3>Semaphore</h3>
+                <p>Cap parallel work with a counting semaphore, weights, and priorities.</p>
+            </article>
+            <article class="card">
+                <h3>Timeouts</h3>
+                <p>Fail fast with <code>withTimeout</code> or skip waiting with <code>tryAcquire</code>.</p>
+            </article>
+            <article class="card">
+                <h3>Everywhere</h3>
+                <p>Node and browsers. CommonJS, ESM, and bundled TypeScript types.</p>
+            </article>
+        </section>
+
+        <section class="panel">
+            <h2>Quick start</h2>
+            <pre><code>import { Mutex } from 'mutex-lite';
+
+const mutex = new Mutex();
+
+await mutex.runExclusive(async () => {
+    // Only one caller runs this block at a time.
+});</code></pre>
+        </section>
+    </main>
+
+    <footer>
+        <div class="wrap">
+            MIT © <a href="mailto:helenfolsom94@proton.me">Helen Folsom</a>
+            · <a href="https://github.com/MUTEX-LITE/mutex-lite">github.com/MUTEX-LITE/mutex-lite</a>
+        </div>
+    </footer>
+
+    <script>
+        document.getElementById('copy').addEventListener('click', async (event) => {
+            const button = event.currentTarget;
+            try {
+                await navigator.clipboard.writeText('npm install mutex-lite');
+                button.textContent = 'Copied';
+                setTimeout(() => { button.textContent = 'Copy'; }, 1400);
+            } catch (_) {
+                button.textContent = 'Failed';
+            }
+        });
+    </script>
+</body>
+</html>
