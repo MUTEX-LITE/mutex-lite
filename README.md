@@ -1,8 +1,8 @@
 # mutex-lite
 
 [![CI](https://github.com/MUTEX-LITE/mutex-lite/actions/workflows/build_and_test.yaml/badge.svg)](https://github.com/MUTEX-LITE/mutex-lite/actions)
-[![npm version](https://img.shields.io/npm/v/mutex-lite.svg)](https://www.npmjs.com/package/mutex-lite)
-[![license](https://img.shields.io/npm/l/mutex-lite.svg)](LICENSE)
+[![npm](https://img.shields.io/github/package-json/v/MUTEX-LITE/mutex-lite?label=npm&color=brightgreen)](https://www.npmjs.com/package/mutex-lite)
+[![license](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 **Homepage:** [mutex-lite.github.io/mutex-lite](https://mutex-lite.github.io/mutex-lite/)
 
