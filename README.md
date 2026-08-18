@@ -1,538 +1,246 @@
-[![Build status](https://github.com/DirtyHairy/async-mutex/workflows/Build%20and%20Tests/badge.svg)](https://github.com/DirtyHairy/async-mutex/actions?query=workflow%3A%22Build+and+Tests%22)
-[![NPM version](https://badge.fury.io/js/async-mutex.svg)](https://badge.fury.io/js/async-mutex)
-[![Coverage Status](https://coveralls.io/repos/github/DirtyHairy/async-mutex/badge.svg?branch=master)](https://coveralls.io/github/DirtyHairy/async-mutex?branch=master)
+# mutex-lite
 
-# What is it?
+[![CI](https://github.com/MUTEX-LITE/mutex-lite/actions/workflows/build_and_test.yaml/badge.svg)](https://github.com/MUTEX-LITE/mutex-lite/actions)
+[![npm version](https://img.shields.io/npm/v/mutex-lite.svg)](https://www.npmjs.com/package/mutex-lite)
+[![license](https://img.shields.io/npm/l/mutex-lite.svg)](LICENSE)
 
-This package implements primitives for synchronizing asynchronous operations in
-Javascript.
+**Homepage:** [mutex-lite.github.io/mutex-lite](https://mutex-lite.github.io/mutex-lite/)
+
+Lightweight **mutex** and **semaphore** primitives for asynchronous JavaScript and TypeScript.
+
+JavaScript is single-threaded, but overlapping `async` work can still race: a second call can start while the first is still awaiting I/O, a worker message, or a timer. mutex-lite serializes those critical sections so shared state and sequential protocols stay consistent.
+
+## Features
+
+- Exclusive mutex locks and counting semaphores
+- Promise and `async`/`await` APIs
+- Priority-aware wait queues
+- Timeouts and non-blocking try-acquire
+- Typed TypeScript surface — no extra `@types` package
+- Runs anywhere ES5, `Promise`, and `Array.isArray` are available
+
+## Install
+
+```bash
+npm install mutex-lite
+```
+
+```bash
+yarn add mutex-lite
+```
+
+Native ESM imports work on Node.js 12.16+ and 13.7+. Node 13.0–13.1 cannot import this package correctly; use 12.x, 13.7+, or Node 14+.
+
+On very old browsers, polyfill `Promise` (for example with [core-js](https://github.com/zloirock/core-js)).
+
+## Import
+
+**CommonJS**
+
+```javascript
+const { Mutex, Semaphore, withTimeout, tryAcquire } = require('mutex-lite');
+```
+
+**ES modules**
+
+```javascript
+import { Mutex, Semaphore, withTimeout, tryAcquire } from 'mutex-lite';
+```
+
+**TypeScript**
+
+```typescript
+import {
+    Mutex,
+    MutexInterface,
+    Semaphore,
+    SemaphoreInterface,
+    withTimeout,
+    tryAcquire,
+    E_CANCELED,
+    E_TIMEOUT,
+    E_ALREADY_LOCKED,
+} from 'mutex-lite';
+```
+
+## Quick start
+
+```typescript
+import { Mutex } from 'mutex-lite';
+
+const mutex = new Mutex();
+
+async function updateSharedState() {
+    await mutex.runExclusive(async () => {
+        // Only one caller runs this block at a time.
+    });
+}
+```
+
+```typescript
+import { Semaphore } from 'mutex-lite';
+
+const pool = new Semaphore(4);
+
+async function fetchPage(url: string) {
+    return pool.runExclusive(async () => {
+        return fetch(url).then((res) => res.text());
+    });
+}
+```
 
 ## Mutex
 
-The term "mutex" usually refers to a data structure used to synchronize
-concurrent processes running on different threads. For example, before accessing
-a non-threadsafe resource, a thread will lock the mutex. This is guaranteed
-to block the thread until no other thread holds a lock on the mutex and thus
-enforces exclusive access to the resource. Once the operation is complete, the
-thread releases the lock, allowing other threads to acquire a lock and access the
-resource.
+A mutex allows only one holder at a time.
 
-While Javascript is strictly single-threaded, the asynchronous nature of its
-execution model allows for race conditions that require similar synchronization
-primitives. Consider for example a library communicating with a web worker that
-needs to exchange several subsequent messages with the worker in order to achieve
-a task. As these messages are exchanged in an asynchronous manner, it is perfectly
-possible that the library is called again during this process. Depending on the
-way state is handled during the async process, this will lead to race conditions
-that are hard to fix and even harder to track down.
-
-This library solves the problem by applying the concept of mutexes to Javascript.
-Locking the mutex will return a promise that resolves once the mutex becomes
-available. Once the async process is complete (usually taking multiple
-spins of the event loop), a callback supplied to the caller should be called in order
-to release the mutex, allowing the next scheduled worker to execute.
-
-# Semaphore
-
-Imagine a situation where you need to control access to several instances of
-a shared resource. For example, you might want to distribute images between several
-worker processes that perform transformations, or you might want to create a web
-crawler that performs a defined number of requests in parallel.
-
-A semaphore is a data structure that is initialized with an arbitrary integer value and that
-can be locked multiple times.
-As long as the semaphore value is positive, locking it will return the current value
-and the locking process will continue execution immediately; the semaphore will
-be decremented upon locking. Releasing the lock will increment the semaphore again.
-
-Once the semaphore has reached zero, the next process that attempts to acquire a lock
-will be suspended until another process releases its lock and this increments the semaphore
-again.
-
-This library provides a semaphore implementation for Javascript that is similar to the
-mutex implementation described above.
-
-# How to use it?
-
-## Installation
-
-You can install the library into your project via npm
-
-    npm install async-mutex
-
-The library is written in TypeScript and will work in any environment that
-supports ES5, ES6 promises and `Array.isArray`. On ancient browsers,
-a shim can be used (e.g. [core-js](https://github.com/zloirock/core-js)).
-No external typings are required for using this library with
-TypeScript (version >= 2).
-
-Starting with Node 12.16 and 13.7, native ES6 style imports are supported.
-
-**WARNING:** Node 13 versions < 13.2.0 fail to import this package correctly.
-Node 12 and earlier are fine, as are newer versions of Node 13.
-
-## Importing
-
-**CommonJS:**
-```javascript
-const {Mutex, Semaphore, withTimeout} = require('async-mutex');
-```
-
-**ES6:**
-```javascript
-import {Mutex, Semaphore, withTimeout} from 'async-mutex';
-```
-
-**TypeScript:**
-```typescript
-import {Mutex, MutexInterface, Semaphore, SemaphoreInterface, withTimeout} from 'async-mutex';
-```
-
-With the latest version of Node, native ES6 style imports are supported.
-
-##  Mutex API
-
-### Creating
+### Exclusive callback
 
 ```typescript
-const mutex = new Mutex();
-```
-
-Create a new mutex.
-
-### Synchronized code execution
-
-Promise style:
-```typescript
-mutex
-    .runExclusive(() => {
-        // ...
-    })
-    .then((result) => {
-        // ...
-    });
-```
-
-async/await:
-```typescript
-await mutex.runExclusive(async () => {
-    // ...
+const result = await mutex.runExclusive(async () => {
+    return doWork();
 });
 ```
 
-`runExclusive` schedules the supplied callback to be run once the mutex is unlocked.
-The function may return a promise. Once the promise is resolved or rejected (or immediately after
-execution if an immediate value was returned),
-the mutex is released. `runExclusive` returns a promise that adopts the state of the function result.
+`runExclusive` waits for the lock, runs the callback, then releases automatically — including when the callback throws or the returned promise rejects.
 
-The mutex is released and the result rejected if an exception occurs during execution
-of the callback.
+### Manual acquire / release
 
-### Manual locking / releasing
-
-Promise style:
-```typescript
-mutex
-    .acquire()
-    .then(function(release) {
-        // ...
-
-        release();
-    });
-```
-
-async/await:
 ```typescript
 const release = await mutex.acquire();
 try {
-    // ...
+    await doWork();
 } finally {
     release();
 }
 ```
 
-`acquire` returns an (ES6) promise that will resolve as soon as the mutex is
-available. The promise resolves with a function `release` that
-must be called once the mutex should be released again. The `release` callback
-is idempotent.
+`acquire` resolves with an idempotent `release` function. **Always call it.** Leaving the lock held will stall every later waiter.
 
-**IMPORTANT:** Failure to call `release` will hold the mutex locked and will
-likely deadlock the application. Make sure to call `release` under all circumstances
-and handle exceptions accordingly.
+You can also call `mutex.release()` directly. Prefer the releaser from `acquire` so you do not unlock a critical section owned elsewhere.
 
-### Unscoped release
-
-As an alternative to calling the `release` callback returned by `acquire`, the mutex
-can be released by calling `release` directly on it:
-
-```typescript
-mutex.release();
-```
-
-### Checking whether the mutex is locked
+### Status, wait, cancel
 
 ```typescript
 mutex.isLocked();
+await mutex.waitForUnlock();
+mutex.cancel();
 ```
 
-### Cancelling pending locks
+- `isLocked()` — whether a holder currently owns the mutex
+- `waitForUnlock()` — resolves when the mutex *could* be acquired; it does not take the lock, and the lock may be taken again before your next statement
+- `cancel()` — rejects every pending waiter with `E_CANCELED` (or a custom error passed to the constructor). The current holder is not forced to release
 
-Pending locks can be cancelled by calling `cancel()` on the mutex. This will reject
-all pending locks with `E_CANCELED`:
-
-Promise style:
 ```typescript
-import {E_CANCELED} from 'async-mutex';
-
-mutex
-    .runExclusive(() => {
-        // ...
-    })
-    .then(() => {
-        // ...
-    })
-    .catch(e => {
-        if (e === E_CANCELED) {
-            // ...
-        }
-    });
+const mutex = new Mutex(new Error('lock cancelled'));
 ```
 
-async/await:
+Pass a `priority` to `acquire`, `runExclusive`, and `waitForUnlock`. Higher numbers run first. The default is `0`.
+
+## Semaphore
+
+A semaphore is initialized with an integer capacity and can be acquired more than once. Each acquire decrements the value; each release increments it. When the value reaches zero, further acquires wait.
+
+Typical uses: cap parallel HTTP requests, share a fixed worker pool, or bound memory-heavy jobs.
+
 ```typescript
-import {E_CANCELED} from 'async-mutex';
+const semaphore = new Semaphore(3);
+
+const [value, release] = await semaphore.acquire();
+try {
+    // `value` is the semaphore count after this acquire.
+} finally {
+    release();
+}
+```
+
+```typescript
+await semaphore.runExclusive(async (value) => {
+    // Exclusive slot; `value` is the count after acquire.
+});
+```
+
+Both `acquire` and `runExclusive` accept:
+
+| Argument   | Meaning                                      | Default |
+| ---------- | -------------------------------------------- | ------- |
+| `weight`   | Units to take; waits until `value >= weight` | `1`     |
+| `priority` | Higher numbers are scheduled first           | `0`     |
+
+Unscoped `semaphore.release(weight?)` increments by `weight` (default `1`). The releaser returned by `acquire` already knows the weight that was taken — if you release with `semaphore.release()` yourself, pass the same weight.
+
+```typescript
+semaphore.getValue();
+semaphore.setValue(5);
+semaphore.isLocked(); // true when value <= 0
+semaphore.cancel();
+await semaphore.waitForUnlock(weight?, priority?);
+```
+
+`setValue` may wake waiters when the new value is high enough. `waitForUnlock` resolves when an acquire with the given weight and priority could succeed; it does not take a slot.
+
+Cancel pending waiters the same way as a mutex:
+
+```typescript
+const semaphore = new Semaphore(2, new Error('lock cancelled'));
+semaphore.cancel();
+```
+
+## Timeouts
+
+Wrap a mutex or semaphore so `acquire` and `runExclusive` reject after a deadline:
+
+```typescript
+import { withTimeout, E_TIMEOUT } from 'mutex-lite';
+
+const timed = withTimeout(new Mutex(), 100);
 
 try {
-    await mutex.runExclusive(() => {
-        // ...
+    await timed.runExclusive(async () => {
+        await doWork();
     });
-} catch (e) {
-    if (e === E_CANCELED) {
-        // ...
+} catch (err) {
+    if (err === E_TIMEOUT) {
+        // Deadline passed; the callback was not run.
     }
 }
 ```
 
-This works with `acquire`, too:
-if `acquire` is used for locking, the resulting promise will reject with `E_CANCELED`.
-
-The error that is thrown can be customized by passing a different error to the `Mutex`
-constructor:
+The wrapped object keeps the same methods. Pass a custom error as the third argument:
 
 ```typescript
-const mutex = new Mutex(new Error('fancy custom error'));
+withTimeout(new Semaphore(5), 100, new Error('pool busy'));
 ```
 
-Note that while all pending locks are cancelled, a currently held lock will not be
-revoked. In consequence, the mutex may not be available even after `cancel()` has been called.
+## Try without waiting
 
-### Waiting until the mutex is available
+Fail immediately when the lock is not free:
 
-You can wait until the mutex is available without locking it by calling `waitForUnlock()`.
-This will return a promise that resolve once the mutex can be acquired again. This operation
-will not lock the mutex, and there is no guarantee that the mutex will still be available
-once an async barrier has been encountered.
-
-Promise style:
 ```typescript
-mutex
-    .waitForUnlock()
-    .then(() => {
-        // ...
+import { tryAcquire, E_ALREADY_LOCKED } from 'mutex-lite';
+
+try {
+    await tryAcquire(mutex).runExclusive(() => {
+        // Runs only if the mutex was free.
     });
+} catch (err) {
+    if (err === E_ALREADY_LOCKED) {
+        // Someone else holds the lock.
+    }
+}
 ```
 
-Async/await:
 ```typescript
-await mutex.waitForUnlock();
-// ...
-```
-
-
-##  Semaphore API
-
-### Creating
-
-```typescript
-const semaphore = new Semaphore(initialValue);
-```
-
-Creates a new semaphore. `initialValue` is an arbitrary integer that defines the
-initial value of the semaphore.
-
-### Synchronized code execution
-
-Promise style:
-```typescript
-semaphore
-    .runExclusive(function(value) {
-        // ...
-    })
-    .then(function(result) {
-        // ...
-    });
-```
-
-async/await:
-```typescript
-await semaphore.runExclusive(async (value) => {
+tryAcquire(mutex, new Error('busy')).runExclusive(() => {
     // ...
 });
 ```
 
-`runExclusive` schedules the supplied callback to be run once the semaphore is available.
-The callback will receive the current value of the semaphore as its argument.
-The function may return a promise. Once the promise is resolved or rejected (or immediately after
-execution if an immediate value was returned),
-the semaphore is released. `runExclusive` returns a promise that adopts the state of the function result.
+## API reference
 
-The semaphore is released and the result rejected if an exception occurs during execution
-of the callback.
+Method signatures, parameters, and error constants are documented in [API.md](./API.md) and on the [homepage](https://mutex-lite.github.io/mutex-lite/api.html).
 
-`runExclusive` accepts a first optional argument `weight`. Specifying a `weight` will decrement the
-semaphore by the specified value, and the callback will only be invoked once the semaphore's
-value greater or equal to `weight`.
+## License
 
-`runExclusive` accepts a second optional argument `priority`. Specifying a greater value for `priority`
-tells the scheduler to run this task before other tasks. `priority` can be any real number. The default
-is zero.
+[MIT](LICENSE) © [Helen Folsom](mailto:helenfolsom94@proton.me)
 
-### Manual locking / releasing
-
-Promise style:
-```typescript
-semaphore
-    .acquire()
-    .then(function([value, release]) {
-        // ...
-
-        release();
-    });
-```
-
-async/await:
-```typescript
-const [value, release] = await semaphore.acquire();
-try {
-    // ...
-} finally {
-    release();
-}
-```
-
-`acquire` returns an (ES6) promise that will resolve as soon as the semaphore is
-available. The promise resolves to an array with the
-first entry being the current value of the semaphore, and the second value a
-function that must be called to release the semaphore once the critical operation
-has completed. The `release` callback is idempotent.
-
-**IMPORTANT:** Failure to call `release` will hold the semaphore locked and will
-likely deadlock the application. Make sure to call `release` under all circumstances
-and handle exceptions accordingly.
-
-`acquire` accepts a first optional argument `weight`. Specifying a `weight` will decrement the
-semaphore by the specified value, and the semaphore will only be acquired once its
-value is greater or equal to `weight`.
-
-`acquire` accepts a second optional argument `priority`. Specifying a greater value for `priority`
-tells the scheduler to release the semaphore to the caller before other callers. `priority` can be
-any real number. The default is zero.
-
-### Unscoped release
-
-As an alternative to calling the `release` callback returned by `acquire`, the semaphore
-can be released by calling `release` directly on it:
-
-```typescript
-semaphore.release();
-```
-
-`release` accepts an optional argument `weight` and increments the semaphore accordingly.
-
-**IMPORTANT:** Releasing a previously acquired semaphore with the releaser that was
-returned by acquire will automatically increment the semaphore by the correct weight. If
-you release by calling the unscoped `release` you have to supply the correct weight
-yourself!
-
-### Getting the semaphore value
-
-```typescript
-semaphore.getValue()
-```
-
-### Checking whether the semaphore is locked
-
-```typescript
-semaphore.isLocked();
-```
-
-The semaphore is considered to be locked if its value is either zero or negative.
-
-### Setting the semaphore value
-
-The value of a semaphore can be set directly to a desired value. A positive value will
-cause the semaphore to schedule any pending waiters accordingly.
-
-```typescript
-semaphore.setValue();
-```
-
-### Cancelling pending locks
-
-Pending locks can be cancelled by calling `cancel()` on the semaphore. This will reject
-all pending locks with `E_CANCELED`:
-
-Promise style:
-```typescript
-import {E_CANCELED} from 'async-mutex';
-
-semaphore
-    .runExclusive(() => {
-        // ...
-    })
-    .then(() => {
-        // ...
-    })
-    .catch(e => {
-        if (e === E_CANCELED) {
-            // ...
-        }
-    });
-```
-
-async/await:
-```typescript
-import {E_CANCELED} from 'async-mutex';
-
-try {
-    await semaphore.runExclusive(() => {
-        // ...
-    });
-} catch (e) {
-    if (e === E_CANCELED) {
-        // ...
-    }
-}
-```
-
-This works with `acquire`, too:
-if `acquire` is used for locking, the resulting promise will reject with `E_CANCELED`.
-
-The error that is thrown can be customized by passing a different error to the `Semaphore`
-constructor:
-
-```typescript
-const semaphore = new Semaphore(2, new Error('fancy custom error'));
-```
-
-Note that while all pending locks are cancelled, any currently held locks will not be
-revoked. In consequence, the semaphore may not be available even after `cancel()` has been called.
-
-### Waiting until the semaphore is available
-
-You can wait until the semaphore is available without locking it by calling `waitForUnlock()`.
-This will return a promise that resolve once the semaphore can be acquired again. This operation
-will not lock the semaphore, and there is no guarantee that the semaphore will still be available
-once an async barrier has been encountered.
-
-Promise style:
-```typescript
-semaphore
-    .waitForUnlock()
-    .then(() => {
-        // ...
-    });
-```
-
-Async/await:
-```typescript
-await semaphore.waitForUnlock();
-// ...
-```
-
-`waitForUnlock` accepts optional arguments `weight` and `priority`. The promise will resolve as soon
-as it is possible to `acquire` the semaphore with the given weight and priority. Scheduled tasks with
-the greatest `priority` values execute first.
-
-
-## Limiting the time waiting for a mutex or semaphore to become available
-
-Sometimes it is desirable to limit the time a program waits for a mutex or
-semaphore to become available. The `withTimeout` decorator can be applied
-to both semaphores and mutexes and changes the behavior of `acquire` and
-`runExclusive` accordingly.
-
-```typescript
-import {withTimeout, E_TIMEOUT} from 'async-mutex';
-
-const mutexWithTimeout = withTimeout(new Mutex(), 100);
-const semaphoreWithTimeout = withTimeout(new Semaphore(5), 100);
-```
-
-The API of the decorated mutex or semaphore is unchanged.
-
-The second argument of `withTimeout` is the timeout in milliseconds. After the
-timeout is exceeded, the promise returned by `acquire` and `runExclusive` will
-reject with `E_TIMEOUT`. The latter will not run the provided callback in case
-of an timeout.
-
-The third argument of `withTimeout` is optional and can be used to
-customize the error with which the promise is rejected.
-
-```typescript
-const mutexWithTimeout = withTimeout(new Mutex(), 100, new Error('new fancy error'));
-const semaphoreWithTimeout = withTimeout(new Semaphore(5), 100, new Error('new fancy error'));
-```
-
-### Failing early if the mutex or semaphore is not available
-
-A shortcut exists for the case where you do not want to wait for a lock to
-be available at all. The `tryAcquire` decorator can be applied to both mutexes
-and semaphores and changes the behavior of `acquire` and `runExclusive` to
-immediately throw `E_ALREADY_LOCKED` if the mutex is not available.
-
-Promise style:
-```typescript
-import {tryAcquire, E_ALREADY_LOCKED} from 'async-mutex';
-
-tryAcquire(semaphoreOrMutex)
-    .runExclusive(() => {
-        // ...
-    })
-    .then(() => {
-        // ...
-    })
-    .catch(e => {
-        if (e === E_ALREADY_LOCKED) {
-            // ...
-        }
-    });
-```
-
-async/await:
-```typescript
-import {tryAcquire, E_ALREADY_LOCKED} from 'async-mutex';
-
-try {
-    await tryAcquire(semaphoreOrMutex).runExclusive(() => {
-        // ...
-    });
-} catch (e) {
-    if (e === E_ALREADY_LOCKED) {
-        // ...
-    }
-}
-```
-
-Again, the error can be customized by providing a custom error as second argument to
-`tryAcquire`.
-
-```typescript
-tryAcquire(semaphoreOrMutex, new Error('new fancy error'))
-    .runExclusive(() => {
-        // ...
-    });
-```
-# License
-
-Feel free to use this library under the conditions of the MIT license.
+Issues and questions: [github.com/MUTEX-LITE/mutex-lite](https://github.com/MUTEX-LITE/mutex-lite)
