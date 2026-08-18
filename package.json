@@ -1,19 +1,36 @@
 {
-  "name": "async-mutex",
-  "version": "0.5.0",
-  "description": "A mutex for guarding async workflows",
+  "name": "mutex-lite",
+  "version": "1.4.2",
+  "description": "Lightweight mutex and semaphore primitives for asynchronous JavaScript and TypeScript.",
+  "author": "Helen Folsom <helenfolsom94@proton.me> (https://github.com/MUTEX-LITE)",
+  "license": "MIT",
+  "homepage": "https://mutex-lite.github.io/mutex-lite/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/MUTEX-LITE/mutex-lite.git"
+  },
+  "bugs": {
+    "url": "https://github.com/MUTEX-LITE/mutex-lite/issues",
+    "email": "helenfolsom94@proton.me"
+  },
+  "keywords": [
+    "mutex",
+    "semaphore",
+    "lock",
+    "async",
+    "await",
+    "promise",
+    "synchronization",
+    "concurrency",
+    "critical-section",
+    "typescript"
+  ],
   "scripts": {
     "lint": "eslint src/**/*.ts test/**/*.ts",
     "build": "tsc && tsc -p tsconfig.es6.json && tsc -p tsconfig.mjs.json && rollup -o index.mjs mjs/index.js",
     "prepublishOnly": "yarn test && yarn build",
     "test": "yarn lint && nyc --reporter=text --reporter=html --reporter=lcov mocha test/*.ts",
     "coveralls": "cat ./coverage/lcov.info | coveralls"
-  },
-  "author": "Christian Speckner <cnspeckn@googlemail.com> (https://github.com/DirtyHairy/)",
-  "license": "MIT",
-  "repository": {
-    "type": "git",
-    "url": "https://github.com/DirtyHairy/async-mutex"
   },
   "prettier": {
     "printWidth": 120,
@@ -44,10 +61,6 @@
       "no-async-promise-executor": "off"
     }
   },
-  "keywords": [
-    "mutex",
-    "async"
-  ],
   "files": [
     "lib",
     "es6",
